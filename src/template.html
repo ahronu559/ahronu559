@@ -618,7 +618,8 @@
     var sortKey = 'day', sortDir = -1;
 
     document.getElementById('txHint').textContent =
-      'כל התנועות בחלון הזמן של הדוח, כולל העברות וחיובי כרטיס שלא נכללים בסיכומים למעלה.';
+      'כל התנועות בחלון הזמן של הדוח, כולל העברות וחיובי כרטיס שלא נכללים בסיכומים למעלה.' +
+      (D.futureCount ? ' כולל ' + D.futureCount + ' חיובים עתידיים, שגם הם לא נספרים למעלה.' : '');
 
     function uniq(key) {
       var s = {};
@@ -632,8 +633,7 @@
     }
     var months = uniq('month').sort().reverse();
     fill(fMonth, months, 'כל החודשים', function (m) {
-      var mm = D.byMonth.filter(function (x) { return x.key === m; })[0];
-      return mm ? mm.label : m;
+      return D.monthLabels[m] || m;
     });
     fill(fCat, uniq('category'), 'כל הקטגוריות');
     fill(fProv, uniq('provider'), 'כל המקורות');

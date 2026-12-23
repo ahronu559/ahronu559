@@ -2,6 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// הסקרייפרים מפענחים תאריכים לפי אזור הזמן של התהליך, והבנקים מדווחים בשעון ישראל
+process.env.TZ = 'Asia/Jerusalem';
+
+const IL_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/**
+ * היום בלוח השנה בישראל (YYYY-MM-DD). חיתוך ישיר של מחרוזת ISO היה מזיז כל תנועה
+ * יום אחורה, כי חצות בישראל היא 22:00 של היום הקודם ב-UTC.
+ */
+export function israelDay(value = new Date()) {
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : IL_DAY.format(d);
+}
+
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA_DIR = path.join(ROOT, 'data');
 export const OUT_DIR = path.join(ROOT, 'out');

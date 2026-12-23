@@ -1,3 +1,5 @@
+import { israelDay } from './config.js';
+
 // חישוב כל המספרים שהדוח מציג. מופרד מהרינדור בכוונה,
 // כדי שאפשר יהיה לבדוק את החישובים בלי לייצר HTML.
 
@@ -72,11 +74,15 @@ export function findRecurring(expenses) {
   return out.sort((a, b) => b.monthlyAmount - a.monthlyAmount);
 }
 
-export function analyze(db, { months = 6, includeTransfers = false } = {}) {
+export function analyze(db, { months = 6, includeTransfers = false, today = israelDay() } = {}) {
   const all = db.txns ?? [];
 
-  // חלון הזמן: החודשים האחרונים שיש בהם נתונים
-  const allMonths = [...new Set(all.map((t) => t.month))].sort();
+  // חלון הזמן: החודשים האחרונים שיש בהם נתונים, עד החודש הנוכחי.
+  // תשלומים עתידיים של כרטיסים מגיעים עם תאריך בחודשים הבאים; הם מוצגים בטבלה
+  // אבל לא קובעים את "החודש הנוכחי" ולא נכנסים לסיכומים.
+  const thisMonth = today.slice(0, 7);
+  const allMonths = [...new Set(all.map((t) => t.month))].filter((m) => m <= thisMonth).sort();
+  const future = all.filter((t) => t.month > thisMonth);
   const window = allMonths.slice(-months);
   const windowSet = new Set(window);
 
@@ -86,7 +92,6 @@ export function analyze(db, { months = 6, includeTransfers = false } = {}) {
     : inWindow.filter((t) => isExpense(t) && !TRANSFER_CATEGORIES.has(t.category));
   const income = inWindow.filter((t) => isIncome(t) && !TRANSFER_CATEGORIES.has(t.category));
 
-  // סדרת חודשים – כולל חודשים בלי תנועות, כדי שהגרף לא ידלג
   const byMonth = window.map((key) => {
     const exp = spendable.filter((t) => t.month === key);
     const inc = income.filter((t) => t.month === key);
@@ -107,9 +112,8 @@ export function analyze(db, { months = 6, includeTransfers = false } = {}) {
   const avgMonthly = closed.length ? closed.reduce((s, m) => s + m.expenses, 0) / closed.length : 0;
 
   // תחזית לסוף החודש הנוכחי, לפי הקצב עד כה
-  const today = new Date();
-  const curIsThisMonth = current.key === today.toISOString().slice(0, 7);
-  const daysElapsed = curIsThisMonth ? today.getDate() : 0;
+  const curIsThisMonth = current.key === thisMonth;
+  const daysElapsed = curIsThisMonth ? Number(today.slice(8, 10)) : 0;
   const daysInMonth = current.key
     ? new Date(Number(current.key.slice(0, 4)), Number(current.key.slice(5, 7)), 0).getDate()
     : 30;
@@ -125,6 +129,8 @@ export function analyze(db, { months = 6, includeTransfers = false } = {}) {
     window,
     monthsCovered: allMonths.length,
     totalTxns: all.length,
+    futureCount: future.length,
+    monthLabels: Object.fromEntries([...new Set(all.map((t) => t.month))].map((m) => [m, monthLabel(m)])),
     accounts: Object.values(db.accounts ?? {}),
 
     kpi: {
@@ -184,8 +190,7 @@ export function analyze(db, { months = 6, includeTransfers = false } = {}) {
 
     largest: [...curExpenses].sort((a, b) => abs(b) - abs(a)).slice(0, 10),
 
-    transactions: inWindow
-      .slice()
+    transactions: [...inWindow, ...future]
       .sort((a, b) => (a.date < b.date ? 1 : -1))
       .map((t) => ({
         day: t.day,

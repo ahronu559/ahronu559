@@ -143,10 +143,10 @@ export async function scrapeAll(opts = {}) {
     const result = await scrapeProvider(provider, opts);
     results.push(result);
     if (result.ok) {
-      const { added, updated } = merge(db, provider.key, provider.label, result.accounts);
+      const { added, updated, removed } = merge(db, provider.key, provider.label, result.accounts);
       totalAdded += added;
       totalUpdated += updated;
-      process.stdout.write(`     נוספו ${added}, עודכנו ${updated}\n`);
+      process.stdout.write(`     נוספו ${added}, עודכנו ${updated}${removed ? `, הוסרו ${removed} ממתינות שהוחלפו` : ''}\n`);
     }
   }
 

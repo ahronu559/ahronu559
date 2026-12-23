@@ -22,8 +22,8 @@ const txn = (over = {}) => ({
 test('משיכה חוזרת של אותם נתונים לא מכפילה תנועות', () => {
   const db = emptyDb();
   const accounts = [{ accountNumber: '111', txns: [txn(), txn({ description: 'ארומה', chargedAmount: -32 })] }];
-  assert.deepEqual(merge(db, 'leumi', 'בנק לאומי', accounts), { added: 2, updated: 0 });
-  assert.deepEqual(merge(db, 'leumi', 'בנק לאומי', accounts), { added: 0, updated: 0 });
+  assert.deepEqual(merge(db, 'leumi', 'בנק לאומי', accounts), { added: 2, updated: 0, removed: 0 });
+  assert.deepEqual(merge(db, 'leumi', 'בנק לאומי', accounts), { added: 0, updated: 0, removed: 0 });
   assert.equal(db.txns.length, 2);
 });
 
@@ -103,4 +103,59 @@ test('הניתוח המלא רץ על נתוני דמה ומחזיר מבנה ש
 test('שמות חודשים בעברית', () => {
   assert.equal(monthLabel('2026-12'), 'דצמבר 2026');
   assert.equal(monthLabel('2026-01'), 'ינואר 2026');
+});
+
+test('חצות בשעון ישראל נשאר באותו יום ובאותו חודש', () => {
+  const winter = toRecord('leumi', 'x', { accountNumber: '1' }, txn({ date: '2026-11-30T22:00:00.000Z' }));
+  assert.equal(winter.day, '2026-12-01');
+  assert.equal(winter.month, '2026-12');
+  const summer = toRecord('leumi', 'x', { accountNumber: '1' }, txn({ date: '2026-06-30T21:00:00.000Z' }));
+  assert.equal(summer.day, '2026-07-01');
+});
+
+test('ממתינה שחוזרת כבוצעה עם מזהה וסכום חדשים לא נספרת פעמיים', () => {
+  const db = emptyDb();
+  merge(db, 'cal', 'כאל', [{ accountNumber: '2', txns: [txn({ status: 'pending' })] }]);
+  const r = merge(db, 'cal', 'כאל', [{ accountNumber: '2', txns: [txn({ identifier: 'A1', chargedAmount: -103 })] }]);
+  assert.equal(r.removed, 1);
+  assert.deepEqual(db.txns.map((t) => t.amount), [-103]);
+});
+
+test('משיכה מכרטיס אחד לא מוחקת ממתינות של כרטיס אחר', () => {
+  const db = emptyDb();
+  merge(db, 'cal', 'כאל', [{ accountNumber: '2', txns: [txn({ status: 'pending' })] }]);
+  merge(db, 'cal', 'כאל', [{ accountNumber: '3', txns: [] }]);
+  merge(db, 'max', 'מקס', [{ accountNumber: '2', txns: [] }]);
+  assert.equal(db.txns.length, 1);
+});
+
+test('שתי עסקאות זהות בלי מזהה הן שתי הוצאות, גם אחרי משיכה חוזרת', () => {
+  const db = emptyDb();
+  const accounts = [{ accountNumber: '2', txns: [txn({ chargedAmount: -8 }), txn({ chargedAmount: -8 })] }];
+  merge(db, 'max', 'מקס', accounts);
+  merge(db, 'max', 'מקס', accounts);
+  assert.equal(db.txns.length, 2);
+});
+
+test('תשלום עתידי לא הופך לחודש הנוכחי ולא נכנס לסיכום', () => {
+  const db = emptyDb();
+  merge(db, 'cal', 'כאל', [{ accountNumber: '2', txns: [
+    txn({ identifier: 1 }),
+    txn({ identifier: 2, date: '2027-01-13T22:00:00.000Z', chargedAmount: -600, installments: { number: 4, total: 6 } }),
+  ] }]);
+  const a = analyze(db, { today: '2026-12-23' });
+  assert.equal(a.kpi.currentMonth, '2026-12');
+  assert.equal(a.kpi.currentExpenses, 100);
+  assert.equal(a.futureCount, 1);
+  assert.equal(a.transactions.length, 2);
+});
+
+test('חיוב כרטיס בדף הבנק מזוהה, ואותו שם בדף הכרטיס לא', () => {
+  const cat = (provider, description) => toRecord(provider, 'x', { accountNumber: '1' }, txn({ description })).category;
+  for (const d of ['כאל', 'מקס', 'לאומי ויזה', 'מקס איט פיננסים', 'חיוב לכרטיס ויזה 1234']) {
+    assert.equal(cat('leumi', d), 'חיוב כרטיס אשראי', d);
+  }
+  assert.notEqual(cat('leumi', 'מיכאל כהן'), 'חיוב כרטיס אשראי');
+  assert.equal(cat('leumi', 'מקס סטוק חיפה'), 'בית, חשמל וריהוט');
+  assert.equal(cat('cal', 'מקס סטוק חיפה'), 'בית, חשמל וריהוט');
 });

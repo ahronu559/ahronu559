@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { DB_PATH, DATA_DIR } from './config.js';
+import { DB_PATH, DATA_DIR, israelDay } from './config.js';
+import { byKey } from './providers.js';
 import { categorize, merchantKey, normalize } from './categorize.js';
 
 const VERSION = 1;
@@ -31,7 +32,9 @@ export function save(db) {
   return db;
 }
 
-const dayOf = (iso) => String(iso ?? '').slice(0, 10);
+const dayOf = (iso) => (iso ? israelDay(iso) : '');
+const isBank = (providerKey) => byKey[providerKey]?.kind === 'bank';
+const hasIdentifier = (txn) => txn.identifier != null && txn.identifier !== '';
 
 /**
  * מפתח ייחודי לתנועה. מזהה מהבנק (אסמכתא) הוא החזק ביותר; כשאין,
@@ -73,20 +76,23 @@ export function toRecord(providerKey, providerLabel, account, txn) {
     type: txn.type,
     status: txn.status,
     installments: txn.installments ?? null,
-    category: categorize(description, memo),
+    category: categorize(description, memo, { bank: isBank(providerKey) }),
     scrapedAt: new Date().toISOString(),
   };
 }
 
 /**
  * מיזוג תוצאות משיכה לתוך בסיס הנתונים.
- * תנועה שכבר קיימת מתעדכנת (למשל ממתינה -> בוצעה) ולא מוכפלת.
+ * תנועה שכבר קיימת מתעדכנת ולא מוכפלת.
+ * תנועה ממתינה שלא חזרה במשיכה הנוכחית נמחקת: היא בוצעה (ואז הגיעה מחדש עם
+ * מזהה, ולפעמים סכום, שונים) או בוטלה. בלי זה היא הייתה נספרת פעמיים.
  * קטגוריה שהמשתמש שינה ידנית נשמרת.
  */
 export function merge(db, providerKey, providerLabel, accounts) {
   const index = new Map(db.txns.map((t) => [t.id, t]));
   let added = 0;
   let updated = 0;
+  let removed = 0;
 
   for (const account of accounts ?? []) {
     db.accounts[`${providerKey}:${account.accountNumber}`] = {
@@ -100,8 +106,17 @@ export function merge(db, providerKey, providerLabel, accounts) {
       lastSeen: new Date().toISOString(),
     };
 
+    const seen = new Set();
+    const repeats = new Map();
     for (const txn of account.txns ?? []) {
       const record = toRecord(providerKey, providerLabel, account, txn);
+      // שתי עסקאות זהות באותו יום בלי מזהה (שתי נסיעות באוטובוס) הן שתי הוצאות
+      if (!hasIdentifier(txn)) {
+        const n = (repeats.get(record.id) ?? 0) + 1;
+        repeats.set(record.id, n);
+        if (n > 1) record.id = `${record.id}-${n}`;
+      }
+      seen.add(record.id);
       const existing = index.get(record.id);
       if (!existing) {
         index.set(record.id, record);
@@ -117,9 +132,16 @@ export function merge(db, providerKey, providerLabel, accounts) {
       });
       if (changed) updated += 1;
     }
+
+    const before = db.txns.length;
+    db.txns = db.txns.filter((t) => !(
+      t.provider === providerKey && t.account === account.accountNumber
+      && t.status === 'pending' && !seen.has(t.id)
+    ));
+    removed += before - db.txns.length;
   }
 
-  return { added, updated };
+  return { added, updated, removed };
 }
 
 /** סיווג מחדש של כל התנועות לפי החוקים הנוכחיים */
@@ -127,7 +149,7 @@ export function recategorize(db) {
   let changed = 0;
   for (const t of db.txns) {
     if (t.categoryLocked) continue;
-    const next = categorize(t.description, t.memo);
+    const next = categorize(t.description, t.memo, { bank: isBank(t.provider) });
     if (next !== t.category) {
       t.category = next;
       changed += 1;

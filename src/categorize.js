@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { RULES, UNCATEGORIZED } from './categories.js';
+import { RULES, UNCATEGORIZED, CARD_BILL, BANK_CARD_BILL_WORDS } from './categories.js';
 import { DATA_DIR } from './config.js';
 
 const OVERRIDES_PATH = path.join(DATA_DIR, 'overrides.json');
@@ -113,7 +113,7 @@ export function reloadOverrides() {
  * הכלל: מילת המפתח הארוכה ביותר שמתאימה מנצחת, כך ש"סופר פארם" גובר על "סופר"
  * ו"ביטוח לאומי קצבה" גובר על "ביטוח". שוויון נשבר לפי סדר החוקים בקובץ.
  */
-export function categorize(description, memo = '') {
+export function categorize(description, memo = '', { bank = false } = {}) {
   const haystack = normalize(`${description} ${memo}`);
   if (!haystack) return UNCATEGORIZED;
 
@@ -121,6 +121,11 @@ export function categorize(description, memo = '') {
   for (const o of overridesCache) {
     if (haystack.includes(o.match)) return o.category;
   }
+
+  // בדף חשבון בנק, שורה שנפתחת בשם חברת אשראי היא החיוב החודשי של הכרטיס.
+  // בדף הכרטיס עצמו אותן מילים יכולות להיות סתם בית עסק, ולכן זה רק לבנק.
+  if (bank && BANK_CARD_BILL_WORDS.some((w) => containsAtWordStart(haystack, normalize(w), true))
+    && !haystack.includes('מקס סטוק')) return CARD_BILL;
 
   // המילה הארוכה ביותר שמתאימה מנצחת; שוויון נשבר לפי סדר החוקים בקובץ
   let best = null;
