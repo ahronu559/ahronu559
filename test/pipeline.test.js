@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { merge, txnId, toRecord } from '../src/store.js';
+import { analyze, findRecurring, monthLabel } from '../src/analyze.js';
+import { buildDemoDb } from '../src/demo.js';
+
+const emptyDb = () => ({ version: 1, updatedAt: null, accounts: {}, txns: [] });
+
+const txn = (over = {}) => ({
+  type: 'normal',
+  date: '2026-12-01T00:00:00.000Z',
+  processedDate: '2026-12-01T00:00:00.000Z',
+  originalAmount: -100,
+  originalCurrency: 'ILS',
+  chargedAmount: -100,
+  chargedCurrency: 'ILS',
+  description: 'שופרסל דיל',
+  status: 'completed',
+  ...over,
+});
+
+test('משיכה חוזרת של אותם נתונים לא מכפילה תנועות', () => {
+  const db = emptyDb();
+  const accounts = [{ accountNumber: '111', txns: [txn(), txn({ description: 'ארומה', chargedAmount: -32 })] }];
+  assert.deepEqual(merge(db, 'leumi', 'בנק לאומי', accounts), { added: 2, updated: 0 });
+  assert.deepEqual(merge(db, 'leumi', 'בנק לאומי', accounts), { added: 0, updated: 0 });
+  assert.equal(db.txns.length, 2);
+});
+
+test('תנועה ממתינה שהופכת לבוצעה מתעדכנת במקום להתווסף', () => {
+  const db = emptyDb();
+  merge(db, 'cal', 'כאל', [{ accountNumber: '222', txns: [txn({ status: 'pending' })] }]);
+  const r = merge(db, 'cal', 'כאל', [{ accountNumber: '222', txns: [txn({ status: 'completed' })] }]);
+  assert.equal(db.txns.length, 1);
+  assert.equal(r.updated, 1);
+  assert.equal(db.txns[0].status, 'completed');
+});
+
+test('אותה עסקה בשני ספקים נספרת פעמיים, כי אלה שני חיובים', () => {
+  const db = emptyDb();
+  merge(db, 'cal', 'כאל', [{ accountNumber: '222', txns: [txn()] }]);
+  merge(db, 'max', 'מקס', [{ accountNumber: '333', txns: [txn()] }]);
+  assert.equal(db.txns.length, 2);
+});
+
+test('תשלומים שונים של אותה עסקה הם תנועות נפרדות', () => {
+  const a = txn({ identifier: 5, installments: { number: 1, total: 6 }, chargedAmount: -600 });
+  const b = txn({ identifier: 5, installments: { number: 2, total: 6 }, chargedAmount: -600 });
+  assert.notEqual(txnId('cal', '1', a), txnId('cal', '1', b));
+});
+
+test('סיווג נקבע אוטומטית בהמרה לרשומה', () => {
+  const rec = toRecord('leumi', 'בנק לאומי', { accountNumber: '111' }, txn());
+  assert.equal(rec.category, 'סופרמרקט ומכולת');
+  assert.equal(rec.month, '2026-12');
+  assert.equal(rec.amount, -100);
+});
+
+test('העברות וחיובי כרטיס לא נספרים כהוצאה, כדי לא לספור פעמיים', () => {
+  const db = emptyDb();
+  merge(db, 'leumi', 'בנק לאומי', [{ accountNumber: '111', txns: [
+    txn({ description: 'שופרסל דיל', chargedAmount: -100 }),
+    txn({ description: 'כרטיסי אשראי לאומי', chargedAmount: -5000, identifier: 'c1' }),
+    txn({ description: 'משיכת מזומן כספומט', chargedAmount: -400, identifier: 'c2' }),
+  ] }]);
+  const a = analyze(db, { months: 1 });
+  assert.equal(a.kpi.currentExpenses, 100);
+  const withAll = analyze(db, { months: 1, includeTransfers: true });
+  assert.equal(withAll.kpi.currentExpenses, 5500);
+});
+
+test('הוצאה קבועה מזוהה רק אחרי שלושה חודשים בסכום דומה', () => {
+  const mk = (month, amount) => ({
+    merchant: 'netflix', description: 'NETFLIX', category: 'תקשורת ומנויים',
+    providerLabel: 'מקס', month: `2026-${month}`, day: `2026-${month}-05`,
+    date: `2026-${month}-05T00:00:00.000Z`, amount,
+  });
+  assert.equal(findRecurring([mk('10', -54.9), mk('11', -54.9)]).length, 0);
+  const found = findRecurring([mk('10', -54.9), mk('11', -54.9), mk('12', -54.9)]);
+  assert.equal(found.length, 1);
+  assert.equal(Math.round(found[0].monthlyAmount), 55);
+  // סכום שמשתנה מאוד אינו הוצאה קבועה
+  assert.equal(findRecurring([mk('10', -20), mk('11', -200), mk('12', -90)]).length, 0);
+});
+
+test('הניתוח המלא רץ על נתוני דמה ומחזיר מבנה שלם', () => {
+  const db = buildDemoDb(6);
+  const a = analyze(db, { months: 6 });
+  assert.equal(a.window.length, 6);
+  assert.ok(a.kpi.currentExpenses > 0);
+  assert.ok(a.byCategory.length > 3);
+  assert.ok(a.byProvider.length === 3);
+  assert.ok(a.recurring.length > 0);
+  assert.equal(a.transactions.length, db.txns.length);
+  // סכום הקטגוריות שווה לסך ההוצאות של החודש
+  const sum = a.byCategory.reduce((s, c) => s + c.total, 0);
+  assert.ok(Math.abs(sum - a.kpi.currentExpenses) < 0.01);
+  // סכום הפילוח לפי מקור שווה גם הוא
+  const sumProv = a.byProvider.reduce((s, p) => s + p.total, 0);
+  assert.ok(Math.abs(sumProv - a.kpi.currentExpenses) < 0.01);
+});
+
+test('שמות חודשים בעברית', () => {
+  assert.equal(monthLabel('2026-12'), 'דצמבר 2026');
+  assert.equal(monthLabel('2026-01'), 'ינואר 2026');
+});

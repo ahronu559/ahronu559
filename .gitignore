@@ -1,0 +1,16 @@
+# סודות – לעולם לא נכנס ל-git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# נתונים פיננסיים – נשארים מקומית בלבד
+data/
+out/
+screenshots/
+
+# Node
+node_modules/
+npm-debug.log*
+.DS_Store
