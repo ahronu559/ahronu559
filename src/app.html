@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חשבון · משיכת הוצאות</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f7f7f5, #111111);
+    --card: light-dark(#ffffff, #191919);
+    --sunk: light-dark(#f0f0ee, #232323);
+    --line: light-dark(#e3e3e0, #2e2e2e);
+    --line-strong: light-dark(#bdbdb7, #4a4a4a);
+    --ink: light-dark(#191919, #efefef);
+    --ink-2: light-dark(#5c5c5c, #a6a6a6);
+    --accent: light-dark(#1b64be, #338ced);
+    --on-accent: light-dark(#ffffff, #0d1b2b);
+    --good: light-dark(#006c10, #2fc548);
+    --bad: light-dark(#b92627, #f07a7b);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 "Assistant", "Heebo", "Segoe UI", system-ui, -apple-system, "Noto Sans Hebrew", Arial, sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 44px 20px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: 19px; margin: 40px 0 4px; }
+  p { margin: 0; }
+  .muted { color: var(--ink-2); }
+  .small { font-size: 14px; }
+
+  .report { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-top: 24px; }
+
+  .providers { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  fieldset { border: 0; margin: 0; padding: 18px 20px 20px; min-width: 0; }
+  fieldset + fieldset, details fieldset { border-top: 1px solid var(--line); }
+  .p-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 10px; }
+  .p-name { font-weight: 650; }
+  .p-state { font-size: 14px; color: var(--ink-2); display: flex; gap: 12px; align-items: center; }
+  .p-state .ok { color: var(--good); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  label.f { display: block; font-size: 14px; color: var(--ink-2); }
+  input[type="text"], input[type="password"], select {
+    display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; padding: 9px 12px; height: 44px;
+  }
+  .fields input { direction: ltr; text-align: left; }
+  .fields input::placeholder { color: var(--ink-2); }
+  summary { cursor: pointer; padding: 14px 20px; font-size: 15px; color: var(--ink-2); }
+  .providers > details { border-top: 1px solid var(--line); }
+
+  .options { display: flex; gap: 14px 28px; align-items: end; flex-wrap: wrap; margin: 16px 0 20px; }
+  .options select { width: 160px; }
+  .check { display: flex; gap: 10px; align-items: start; flex: 1 1 260px; cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
+
+  button, .btn { font: inherit; border-radius: 8px; cursor: pointer; text-decoration: none; display: inline-block; }
+  .primary { background: var(--accent); color: var(--on-accent); border: 1px solid transparent; font-weight: 650; padding: 11px 26px; }
+  .plain { background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); padding: 10px 18px; }
+  .link { background: none; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .actions { display: flex; gap: 12px 20px; align-items: center; flex-wrap: wrap; }
+
+  #progress { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  #progress ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  #progress li { display: grid; grid-template-columns: 110px 1fr; gap: 4px 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+  #progress li b { font-weight: 600; }
+  #progress li.ok span { color: var(--good); }
+  #progress li.bad span { color: var(--bad); }
+  #progress .foot { margin-top: 14px; }
+  #error { color: var(--bad); margin-top: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ההוצאות שלך מהבנק ומהכרטיסים, בדוח אחד</h1>
+  <p class="muted">הפרטים נשמרים רק במחשב הזה, בקובץ רגיל שאינו מוצפן, ונשלחים רק לאתר הבנק או חברת האשראי.</p>
+
+  <section class="report" id="report" hidden>
+    <div><strong>הדוח שלך מוכן</strong><p class="muted small" id="reportDate"></p></div>
+    <a class="btn primary" id="reportLink" target="_blank" rel="noopener">פתח את הדוח</a>
+  </section>
+
+  <form id="form" autocomplete="off">
+    <h2>פרטי הכניסה לאתרים</h2>
+    <p class="muted">אותם פרטים שאתה מקליד באתר של כל חברה. מלא רק את מה שיש לך.</p>
+    <div class="providers" id="providers"></div>
+
+    <h2>משיכה</h2>
+    <div class="options">
+      <label class="f">כמה זמן אחורה
+        <select id="months">
+          <option value="3">3 חודשים</option>
+          <option value="6" selected>6 חודשים</option>
+          <option value="12">שנה</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="showBrowser">
+        <span>הצג את הדפדפן בזמן המשיכה<br><span class="muted small">סמן אם האתר שולח לך קוד ב-SMS, והקלד אותו שם מהר. זה לא תמיד עובד.</span></span>
+      </label>
+    </div>
+    <div class="actions">
+      <button class="primary" id="go" type="submit">משוך נתונים</button>
+      <button class="plain" id="stop" type="button" hidden>עצור</button>
+      <button class="link" id="demo" type="button">הצג דוח לדוגמה</button>
+    </div>
+    <p id="error" role="alert" hidden></p>
+  </form>
+
+  <section id="progress" aria-live="polite" hidden>
+    <strong id="progTitle"></strong>
+    <ul id="progList"></ul>
+    <div class="foot actions" id="progFoot" hidden>
+      <button class="plain" id="copy" type="button">העתק פרטי תקלה</button>
+      <span class="muted small">ההעתקה לא כוללת סיסמאות, מספרי חשבון או יתרות.</span>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var token = new URLSearchParams(location.search).get('t');
+  var $ = function (id) { return document.getElementById(id); };
+  var MAIN = ['leumi', 'cal', 'max'];
+  var timer = null, lastLog = '';
+
+  function api(path, body) {
+    return fetch('/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'x-token': token, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'שגיאה'); return d; });
+    }, function () {
+      throw new Error('אין קשר לתוכנה. פתח שוב את קובץ ההפעלה, וודא שהחלון השחור נשאר פתוח.');
+    });
+  }
+  function fail(e) { $('error').textContent = e ? e.message : ''; $('error').hidden = !e; }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function fieldset(p) {
+    var fs = el('fieldset');
+    fs.setAttribute('aria-label', p.label);
+    var head = el('div', 'p-head');
+    head.appendChild(el('span', 'p-name', p.label));
+    var st = el('span', 'p-state');
+    if (p.fields.some(function (f) { return f.filled; })) {
+      st.appendChild(p.ready ? el('span', 'ok', '✓ שמור') : el('span', '', 'חסר פרט'));
+      var del = el('button', 'link', 'מחק');
+      del.type = 'button';
+      del.setAttribute('aria-label', 'מחק את הפרטים השמורים של ' + p.label);
+      del.onclick = function () { api('clear', { provider: p.key }).then(drawProviders).catch(fail); };
+      st.appendChild(del);
+    }
+    head.appendChild(st);
+    fs.appendChild(head);
+    var grid = el('div', 'fields');
+    p.fields.forEach(function (f) {
+      var lab = el('label', 'f', f.label);
+      var inp = el('input');
+      inp.type = f.secret ? 'password' : 'text';
+      inp.name = f.env;
+      inp.autocomplete = f.secret ? 'new-password' : 'off';
+      inp.spellcheck = false;
+      if (f.filled) inp.placeholder = '••••••';
+      lab.appendChild(inp);
+      grid.appendChild(lab);
+    });
+    fs.appendChild(grid);
+    return fs;
+  }
+  function drawProviders(s) {
+    var host = $('providers'), more = el('details');
+    host.textContent = '';
+    more.appendChild(el('summary', '', 'יש לי גם ישראכרט או אמריקן אקספרס'));
+    s.providers.forEach(function (p) {
+      (MAIN.indexOf(p.key) > -1 ? host : more).appendChild(fieldset(p));
+      if (MAIN.indexOf(p.key) === -1 && p.ready) more.open = true;
+    });
+    host.appendChild(more);
+    return s;
+  }
+
+  // תרגום הפלט של הסקרייפר לשורה אחת לכל חברה
+  function parse(log) {
+    var rows = [], cur = null;
+    log.split('\n').forEach(function (line) {
+      var m = line.match(/^▸ (.+?)(?: – (מדלג).*)?$/);
+      if (m) {
+        cur = m[2] ? null : { name: m[1], text: 'מתחיל', cls: '' };
+        if (cur) rows.push(cur);
+        return;
+      }
+      if (!cur) return;
+      if ((m = line.match(/^ {3}· (.+)$/))) { if (!cur.cls) cur.text = m[1]; }
+      else if ((m = line.match(/^ {3}✓ (.+)$/))) { cur.text = '✓ ' + m[1]; cur.cls = 'ok'; }
+      else if ((m = line.match(/^ {3}✗ .*? – (.+)$/))) { cur.text = '✗ ' + m[1]; cur.cls = 'bad'; }
+    });
+    return rows;
+  }
+  function drawJob(s) {
+    var j = s.job;
+    lastLog = j.log;
+    $('go').disabled = $('demo').disabled = j.running;
+    $('stop').hidden = !(j.running && j.kind === 'scrape');
+    $('report').hidden = !s.report;
+    if (s.report) {
+      $('reportDate').textContent = 'עודכן ' + new Date(s.report.updatedAt).toLocaleString('he-IL', { dateStyle: 'medium', timeStyle: 'short' });
+      $('reportLink').href = '/report?t=' + token;
+    }
+    if (j.kind !== 'scrape') return;
+    var rows = parse(j.log), bad = rows.filter(function (r) { return r.cls === 'bad'; }).length;
+    var ok = rows.filter(function (r) { return r.cls === 'ok'; }).length;
+    $('progress').hidden = false;
+    $('progTitle').textContent = j.running ? 'מושך נתונים. זה יכול לקחת כמה דקות.'
+      : j.exitCode === 0 ? 'המשיכה הסתיימה. הדוח מוכן למעלה.'
+      : ok ? 'המשיכה הסתיימה חלקית. הדוח כולל רק את מה שהצליח.'
+      : 'המשיכה לא הצליחה.';
+    $('progList').textContent = '';
+    rows.forEach(function (r) {
+      var li = el('li', r.cls);
+      li.appendChild(el('b', '', r.name));
+      li.appendChild(el('span', '', !j.running && !r.cls ? 'נעצר' : r.text));
+      $('progList').appendChild(li);
+    });
+    $('progFoot').hidden = j.running || j.exitCode === 0;
+  }
+  function poll() {
+    clearTimeout(timer);
+    return api('state').then(function (s) {
+      drawJob(s);
+      if (s.job.running) timer = setTimeout(poll, 1000);
+      return s;
+    }).catch(fail);
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    fail(null);
+    var values = {};
+    Array.prototype.forEach.call($('providers').querySelectorAll('input'), function (i) { if (i.value) values[i.name] = i.value; });
+    $('go').disabled = true;
+    api('save', { values: values }).then(function (s) {
+      drawProviders(s);
+      var half = s.providers.filter(function (p) {
+        return !p.ready && p.fields.some(function (f) { return f.filled; });
+      });
+      if (half.length) throw new Error('חסר פרט אצל ' + half.map(function (p) { return p.label; }).join(', ') + '. השלם אותו, או מחק את מה שמילאת.');
+      if (!s.providers.some(function (p) { return p.ready; })) throw new Error('מלא פרטי כניסה לחברה אחת לפחות.');
+      return api('scrape', { months: Number($('months').value), showBrowser: $('showBrowser').checked });
+    }).then(poll).catch(function (err) { $('go').disabled = false; fail(err); });
+  });
+  $('stop').onclick = function () { api('stop', {}).then(poll).catch(fail); };
+  $('demo').onclick = function () {
+    fail(null);
+    var w = window.open('', '_blank');
+    api('demo', {}).then(function wait() {
+      return api('state').then(function (s) {
+        drawJob(s);
+        if (s.job.running) return new Promise(function (r) { setTimeout(r, 300); }).then(wait);
+        if (s.job.exitCode !== 0) throw new Error('לא הצלחתי ליצור את הדוח לדוגמה.');
+        if (w) w.location = '/demo?t=' + token; else location.href = '/demo?t=' + token;
+      });
+    }).catch(function (e) { if (w) w.close(); fail(e); });
+  };
+  $('copy').onclick = function () {
+    var safe = lastLog.split('\n').filter(function (l) { return !/^ {5}[^פ\s].*תנועות/.test(l); })
+      .join('\n').replace(/\d{4,}/g, '****').replace(/יתרה.*/g, '');
+    navigator.clipboard.writeText(safe.trim()).then(function () {
+      $('copy').textContent = 'הועתק';
+      setTimeout(function () { $('copy').textContent = 'העתק פרטי תקלה'; }, 2000);
+    });
+  };
+
+  poll().then(function (s) { if (s) drawProviders(s); });
+})();
+</script>
+</body>
+</html>

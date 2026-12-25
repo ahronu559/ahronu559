@@ -61,7 +61,8 @@ export async function scrapeProvider(provider, opts) {
     timeout: cfg.timeoutMs,
     navigationRetryCount: 2,
     verbose: !!opts.verbose,
-    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    // ארגז החול של הדפדפן נשאר פעיל. מבטלים רק ב-root על לינוקס, שם הוא לא יכול לרוץ
+    args: process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
   };
   if (cfg.chromePath) scraperOptions.executablePath = cfg.chromePath;
   // צילום מסך בכישלון רק כשמבקשים במפורש: כשהדף כבר נסגר, הניסיון עצמו
