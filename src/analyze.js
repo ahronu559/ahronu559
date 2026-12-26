@@ -1,4 +1,5 @@
 import { israelDay } from './config.js';
+import { byKey } from './providers.js';
 
 // חישוב כל המספרים שהדוח מציג. מופרד מהרינדור בכוונה,
 // כדי שאפשר יהיה לבדוק את החישובים בלי לייצר HTML.
@@ -9,6 +10,12 @@ const abs = (t) => Math.abs(t.amount);
 
 /** תנועות שאינן הוצאה אמיתית: העברה בין חשבונות, וחיוב כרטיס שכבר נספר בפירוט הכרטיס */
 export const TRANSFER_CATEGORIES = new Set(['חיוב כרטיס אשראי', 'העברות ומזומן', 'חיסכון והשקעות']);
+
+/** שם המקור כפי שמוצג בדוח. בכרטיס מוסיפים 4 ספרות אחרונות, כדי לדעת איזה כרטיס חויב */
+export function sourceLabel(t) {
+  const last4 = String(t.account ?? '').replace(/\D/g, '').slice(-4);
+  return byKey[t.provider]?.kind === 'card' && last4 ? `${t.providerLabel} ${last4}` : t.providerLabel;
+}
 
 export function monthKey(d) {
   return String(d).slice(0, 7);
@@ -63,7 +70,7 @@ export function findRecurring(expenses) {
       merchant: g.key,
       description: last.description,
       category: last.category,
-      provider: last.providerLabel,
+      provider: sourceLabel(last),
       monthlyAmount: mean,
       occurrences: g.count,
       months: months.size,
@@ -125,6 +132,7 @@ export function analyze(db, { months = 6, includeTransfers = false, today = isra
 
   return {
     generatedAt: new Date().toISOString(),
+    demo: !!db.demo,
     updatedAt: db.updatedAt,
     window,
     monthsCovered: allMonths.length,
@@ -200,7 +208,7 @@ export function analyze(db, { months = 6, includeTransfers = false, today = isra
         amount: t.amount,
         currency: t.currency,
         category: t.category,
-        provider: t.providerLabel,
+        provider: sourceLabel(t),
         account: t.account,
         status: t.status,
         installments: t.installments ? `${t.installments.number}/${t.installments.total}` : '',

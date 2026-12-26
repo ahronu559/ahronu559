@@ -60,7 +60,7 @@ const ACCOUNTS = {
 
 export function buildDemoDb(monthsBack = 6) {
   const rand = rng(20261223);
-  const db = { version: 1, updatedAt: null, accounts: {}, txns: [] };
+  const db = { demo: true, version: 1, updatedAt: null, accounts: {}, txns: [] };
   const today = new Date();
 
   const perProvider = { leumi: [], cal: [], max: [] };

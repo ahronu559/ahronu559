@@ -159,3 +159,14 @@ test('חיוב כרטיס בדף הבנק מזוהה, ואותו שם בדף ה�
   assert.equal(cat('leumi', 'מקס סטוק חיפה'), 'בית, חשמל וריהוט');
   assert.equal(cat('cal', 'מקס סטוק חיפה'), 'בית, חשמל וריהוט');
 });
+
+test('הדוח מראה איזה כרטיס חויב, ומסמן נתוני דמה', () => {
+  const db = emptyDb();
+  merge(db, 'cal', 'כאל', [{ accountNumber: '4417', txns: [txn({ description: 'הראל ביטוח' })] }]);
+  merge(db, 'cal', 'כאל', [{ accountNumber: '9902', txns: [txn({ description: 'הראל ביטוח' })] }]);
+  merge(db, 'leumi', 'בנק לאומי', [{ accountNumber: '800-123456/78', txns: [txn()] }]);
+  const a = analyze(db, { today: '2026-12-23' });
+  assert.deepEqual(a.transactions.map((t) => t.provider).sort(), ['בנק לאומי', 'כאל 4417', 'כאל 9902']);
+  assert.equal(a.demo, false);
+  assert.equal(analyze(buildDemoDb(3)).demo, true);
+});

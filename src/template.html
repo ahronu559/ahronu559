@@ -94,6 +94,8 @@
   }
   button.ghost:hover { border-color: var(--border-strong); color: var(--text-primary); }
 
+  .demo-note { margin: 0 0 18px; padding: 12px 18px; border: 1px solid var(--series-2); border-radius: 10px; background: var(--surface-1); }
+
   /* ---------- כרטיסים ---------- */
   .card {
     background: var(--surface-1); border: 1px solid var(--border);
@@ -220,6 +222,8 @@
       <button class="ghost" id="printBtn" type="button">הדפסה</button>
     </div>
   </header>
+
+  <p class="demo-note" id="demoNote" hidden><strong>זה דוח לדוגמה.</strong> כל הסכומים, בתי העסק והכרטיסים כאן מומצאים ולא שייכים לך.</p>
 
   <section class="card">
     <div class="hero">
@@ -377,6 +381,7 @@
 
   // ================= מספר ראשי =================
   var k = D.kpi;
+  document.getElementById('demoNote').hidden = !D.demo;
   document.getElementById('sub').textContent =
     D.totalTxns + ' תנועות · ' + D.monthsCovered + ' חודשי נתונים · עודכן ' +
     new Date(D.updatedAt || D.generatedAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
@@ -636,7 +641,7 @@
       return D.monthLabels[m] || m;
     });
     fill(fCat, uniq('category'), 'כל הקטגוריות');
-    fill(fProv, uniq('provider'), 'כל המקורות');
+    fill(fProv, uniq('provider'), 'כל הכרטיסים והחשבונות');
     fMonth.value = k.currentMonth || '';
 
     function current() {
